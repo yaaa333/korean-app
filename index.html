@@ -120,7 +120,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .less ul.n{padding-left:1.2em;max-width:66ch}.n li{margin:5px 0}
 @media(max-width:680px){.words{grid-template-columns:1fr}}
 body.norom .rom{display:none}
-body.quiet .say{display:none}body.quiet .words li{grid-template-columns:minmax(0,1fr) auto}body.quiet .exs li,body.quiet .sl{grid-template-columns:1fr}
+body.quiet .say{display:none}body.quiet .words li{grid-template-columns:minmax(0,1fr) auto}body.quiet .exs li{grid-template-columns:1fr}
 </style>
 <section id="vHan" hidden></section>
 <section id="vUnit" hidden></section>
@@ -168,14 +168,17 @@ del{color:var(--no);text-decoration:line-through}ins{color:var(--ok);text-decora
 <section id="vDone" hidden></section>
 
 <style>
-.sl{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 12px;padding:8px;border-radius:10px}.sl.now{background:var(--soft)}
-.sl p{margin:0}.sl .k{font-size:clamp(21px,2.8vw,26px);line-height:1.6}.sl small{display:block;color:var(--mute);font-size:14px}.sl .z{font-size:15px}
+.sl{display:grid;grid-template-columns:44px minmax(0,1.35fr) minmax(0,1fr);gap:4px 16px;padding:12px 8px;border-radius:10px;align-items:center}.sl+.sl{border-top:1px solid var(--line)}.sl.now{background:var(--soft)}
+.sl p{margin:0}.sl .k{font-size:clamp(21px,2.8vw,26px);line-height:1.6}.sl small{display:block;color:var(--mute);font-size:14px}.sl .say{width:44px;height:44px}
+.tz{justify-self:start;min-height:44px;border:1px solid var(--line);border-radius:10px;background:none;padding:6px 14px;font-size:14px;color:var(--mute);text-align:left}.tz:hover{border-color:var(--fill)}.tz[aria-expanded=true]{border-color:transparent;background:var(--soft);color:var(--ink);font-size:16px;line-height:1.5}
+@media(max-width:600px){.sl{grid-template-columns:44px minmax(0,1fr) auto;gap:4px 10px;padding:12px 0}.tz{padding:6px 10px}.tz[aria-expanded=true]{grid-column:2/-1}}
+.t.hl.gl{cursor:pointer;border-bottom:2px dotted #1b3347}.pen .t.hl.gl{cursor:pointer}
 .t{border-radius:4px;padding:2px 0}.t.hl{background:var(--yel);color:#1b3347}.pen #rdT{touch-action:none;user-select:none;-webkit-user-select:none}.pen .t{cursor:crosshair}
 </style>
 <section id="vRead" hidden>
-  <div class="row" style="margin:0 0 14px"><button class="btn main" id="rdPlay" hidden>朗讀全文</button><button class="btn" id="rdZ" aria-pressed="false">中文翻譯</button><button class="btn" id="pen" aria-pressed="false">螢光筆</button><button class="btn" id="penX" hidden>清除螢光</button></div>
+  <div class="row" style="margin:0 0 14px"><button class="btn main" id="rdPlay" hidden>朗讀全文</button><button class="btn" id="rdZ" aria-pressed="false">全部翻譯</button><button class="btn" id="pen" aria-pressed="false">螢光筆</button><button class="btn" id="penX" hidden>清除螢光</button></div>
   <div class="card" id="rdC" style="max-width:none"><div id="rdT"></div></div>
-  <p class="dim" style="margin-top:12px">打開螢光筆後，在文章上拖曳就能畫重點，再拖一次可以擦掉。</p>
+  <p class="dim" style="margin-top:12px">每句右邊的「翻譯」可以單獨打開那一句。打開螢光筆後，點或拖曳就能畫重點；畫起來的單字點一下會顯示中文解釋，在畫過的地方拖曳可以擦掉。</p>
 </section>
 </div></main>
 <div id="pop" role="dialog" aria-label="單字" hidden></div>
@@ -361,7 +364,7 @@ const rm=t=>`<small class="rom">${esc(rom(t))}</small>`;
 /* ---------- 聲音：預先產生的固定音檔，同一個字每次都一樣；f 平調、r 上揚、d 下降 ---------- */
 /* audio/index.json：{文字:[第幾包,起點,長度…]}，長度 3 個＝三種音調，1 個＝句子只有自然語調 */
 const TONE=[['f','平調','aˉ','M3 12H37'],['r','上揚','aˊ','M3 19C16 18 26 13 37 4'],['d','下降','aˋ','M3 4C14 7 25 13 37 20']];
-let ctts=null,IX=null,ac=null,src=null,spk=0,last='아';const packs={};
+let lastEnd=-9,ctts=null,IX=null,ac=null,src=null,spk=0,last='아';const packs={};
 let talkT=0;const talk=x=>{clearTimeout(talkT);if(x)$('mouth').classList.add('on');else talkT=setTimeout(()=>$('mouth').classList.remove('on'),300)};
 const onL=id=>{if(cur==='vRead'&&/^l\d/.test(id||''))now(+id.slice(1))};
 const find=t=>IX&&(IX[t]||IX[t.replace(/[.?!]+$/,'')]);
@@ -369,8 +372,8 @@ const pack=n=>packs[n]||(packs[n]=fetch(`audio/${n}.mp3`).then(r=>{if(!r.ok)thro
 const warm=t=>{const e=find(t);if(e)pack(e[0]).catch(()=>{})};
 const hush=()=>{if(src){const x=src;src=null;x.onended=null;try{x.stop()}catch(e){}x.fin()}};
 async function clip(t,me){const e=find(t),ti=e.length>3?TONE.findIndex(x=>x[0]===(set.tone||'f')):0;let o=e[1];for(let i=0;i<ti;i++)o+=e[2+i];
-  const b=await pack(e[0]),a=await ac.decodeAudioData(b.slice(o,o+e[2+ti]));if(me!==spk)return;
-  await new Promise(ok=>{src=ac.createBufferSource();src.fin=ok;src.buffer=a;src.connect(ac.destination);src.onended=()=>{src=null;ok()};src.start()})}
+  const b=await pack(e[0]);if(ac.state!=='running')await Promise.race([ac.resume(),new Promise(k=>setTimeout(k,500))]).catch(()=>{});const a=await ac.decodeAudioData(b.slice(o,o+e[2+ti]));if(me!==spk)return;
+  await new Promise(ok=>{src=ac.createBufferSource();src.fin=ok;src.buffer=a;src.connect(ac.destination);src.onended=()=>{src=null;ok()};const idle=ac.currentTime-lastEnd>2;const at=ac.currentTime+(idle?.3:.08);lastEnd=at+a.duration;src.start(at)})}
 const player={async speak(x){const me=++spk;hush();if(ctts)try{ctts.stop()}catch(e){}
     ac=ac||new(self.AudioContext||self.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}if(ac.state!=='running')ac.resume().catch(()=>{});talk(true);
     try{for(const l of typeof x==='string'?[{text:x}]:x){if(me!==spk)return;onL(l.id);let ok=false;
@@ -502,11 +505,12 @@ const Z={};U.slice(0,14).forEach((u,i)=>{if(i!==2&&i!==3)u.w.forEach(w=>w.zh.rep
 [['弟弟','동생'],['妹妹','동생'],['衣服','옷'],['電影','영화'],['名字','이름'],['拌飯','비빔밥'],['好喝','맛있다'],['書桌上','책상 위'],['韓元','원'],['和朋友見面','친구를 만나다']].forEach(([z,x])=>Z[z]=W[x]||{ko:x,zh:z,hj:'',yo:'',ex:''});
 const ZK=Object.keys(Z).sort((a,b)=>b.length-a.length);
 function zhHtml(s){let o='',i=0;while(i<s.length){const z=ZK.find(z=>s.startsWith(z,i));if(z){o+=`<button class="w" data-w="${z}" aria-expanded="false">${z}</button>`;i+=z.length}else o+=esc(s[i++])}return o}
-function closePop(){$('pop').hidden=true;document.querySelectorAll('.w[aria-expanded=true]').forEach(b=>b.setAttribute('aria-expanded',false))}
-document.addEventListener('click',e=>{const b=e.target.closest('.w');if(!b){if(!e.target.closest('#pop'))closePop();return}
+function closePop(){$('pop').hidden=true;document.querySelectorAll('.w[aria-expanded=true],.t[aria-expanded=true]').forEach(b=>b.setAttribute('aria-expanded',false))}
+function placePop(b){const p=$('pop');p.hidden=false;b.setAttribute('aria-expanded',true);const r=b.getBoundingClientRect();p.style.left=Math.max(8,Math.min(r.left,document.documentElement.clientWidth-p.offsetWidth-8))+scrollX+'px';p.style.top=r.bottom+scrollY+8+'px'}
+document.addEventListener('click',e=>{const b=e.target.closest('.w');if(!b){if(!e.target.closest('#pop,.t.hl'))closePop();return}
   const op=b.getAttribute('aria-expanded')==='true';closePop();if(op)return;const w=Z[b.dataset.w],p=$('pop');
   p.innerHTML=`<div class="k ko">${esc(w.ko)}</div>${rm(w.ko)}<div>${esc(w.zh)}</div>${extra(w)?`<small>${esc(extra(w))}</small>`:''}<div class="row" style="margin-top:8px">${say(w.ko)}${W[w.ko]?`<button class="btn" data-sv="${esc(w.ko)}" aria-pressed="${saved.includes(w.ko)}">${saved.includes(w.ko)?'已收藏':'收藏'}</button>`:''}</div>`;
-  p.hidden=false;b.setAttribute('aria-expanded',true);const r=b.getBoundingClientRect();p.style.left=Math.max(8,Math.min(r.left,document.documentElement.clientWidth-p.offsetWidth-8))+scrollX+'px';p.style.top=r.bottom+scrollY+8+'px'});
+  placePop(b)});
 
 /* ---------- 練習 ---------- */
 let P=null;
@@ -600,27 +604,48 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePop();if(!$('a
 kbUI();
 
 /* ---------- 短文 ---------- */
-let rd=null,rdZ=false,pen=false,drag=null,rdTok=0;
+let rd=null,rdZ=false,pen=false,drag=null,rdTok=0,drew=false;
+const tz=(b,on)=>{b.setAttribute('aria-expanded',on);b.textContent=on?b.dataset.z:'翻譯';b.setAttribute('aria-label',on?b.dataset.z+'（點一下收起）':'看這一句的翻譯')};
+/* 短文單字解釋：文中的寫法|原形|中文|補充 */
+const GL={};'안녕하세요|안녕하세요|你好,저는|저|我（謙稱）|＋는 標示主題,천이에요|천|陳（姓氏）|＋이에요 是,대만|대만|台灣,사람이에요|사람|人|＋이에요 是,회사원이에요|회사원|上班族|＋이에요 是,언니가|언니|姊姊（女生叫）|＋가 標示主詞,한|하나|一（個）|接單位時變成 한,명|명|位、個（人數）,있어요|있다|有、在,한국|한국|韓國,드라마를|드라마|連續劇|＋를 標示受詞,좋아해요|좋아하다|喜歡,만나서|만나다|見面|＋서 因為…,반갑습니다|반갑습니다|很高興（見到你）,일곱|일곱|七（點、個）,시에|시|…點鐘|＋에 在…（時間）,일어나요|일어나다|起床,아침에|아침|早上|＋에 在…（時間）,빵을|빵|麵包|＋을 標示受詞,먹고|먹다|吃|＋고 然後,커피를|커피|咖啡|＋를 標示受詞,마셔요|마시다|喝,지하철로|지하철|地鐵|＋로 搭…,회사에|회사|公司|＋에 往…,가요|가다|去,점심은|점심|午餐|＋은 標示主題,식당에서|식당|餐廳|＋에서 在…（做事）,먹어요|먹다|吃,저녁에|저녁|晚上|＋에 在…（時間）,집에서|집|家|＋에서 在…（做事）,한국어를|한국어|韓文|＋를 標示受詞,공부해요|공부하다|念書、學習,조금|조금|有一點,어렵지만|어렵다|難|＋지만 雖然…但是,재미있어요|재미있다|有趣,점원|점원|店員,어서|어서|快（請）|어서 오세요＝歡迎光臨,오세요|오다|來|＋세요 請…,손님|손님|客人,커피|커피|咖啡,두|둘|兩（個）|接單位時變成 두,잔|잔|杯,주세요|주다|給|＋세요 請…,여기에서|여기|這裡|＋에서 在…,드세요|드시다|吃、喝（敬語）,아니요|아니요|不、不是,포장해|포장하다|打包,네|네|是、好,팔천|팔천|八千,원이에요|원|韓元|＋이에요 是,카드|카드|信用卡、卡片,돼요|되다|可以、行,지난주에|지난주|上週|＋에 在…（時間）,친구하고|친구|朋友|＋하고 和…,부산에|부산|釜山|＋에 往…,갔어요|가다|去（過去式）,바다가|바다|海|＋가 標示主詞,정말|정말|真的,예뻤어요|예쁘다|漂亮（過去式）,시장에서|시장|市場|＋에서 在…（做事）,생선을|생선|魚（食用）|＋을 標示受詞,먹었어요|먹다|吃（過去式）,비싸지|비싸다|貴|＋지 않다 不…,않고|않다|不…|＋고 而且,맛있었어요|맛있다|好吃（過去式）,사진도|사진|照片|＋도 也,많이|많이|很多,찍었어요|찍다|拍（過去式）,또|또|又、再,가고|가다|去|＋고 싶어요 想…,싶어요|싶다|想（做…）,다음에는|다음|下次|＋에는 在…,서울에|서울|首爾|＋에 往…,갈|가다|去|＋ㄹ 거예요 將要,거예요|것이다|將要、打算'.split(',').forEach(x=>{const[t,b,z,n='']=x.split('|');GL[t]={b,z,n}});
+const aiGL=ld('gloss',{}),YO={};Object.values(W).forEach(w=>{if(w.yo)YO[w.yo]=w});const DICT=Object.fromEntries(EX.concat(prs(MONO)).reverse());
+const clean=t=>t.replace(/[^가-힣]/g,'');
+/* 查單字：短文專用表 → 單字表 → 去掉助詞再查 */
+function gloss(t){const w=clean(t);if(!w)return null;const own=rd&&rd.w&&rd.w[w];if(own)return own;if(GL[w])return GL[w];if(aiGL[w])return aiGL[w];
+  const hit=x=>W[x]?{b:x,z:W[x].zh,n:''}:YO[x]?{b:YO[x].ko,z:YO[x].zh,n:''}:x.length>1&&DICT[x]?{b:x,z:DICT[x],n:''}:null,h=hit(w);if(h)return h;
+  for(const p of['이에요','에서는','에서','에는','하고','으로','까지','부터','예요','은','는','이','가','을','를','에','로','도','와','과','의','만'])if(w.length>p.length&&w.endsWith(p)){const g=hit(w.slice(0,-p.length));if(g)return{...g,n:'＋'+p}}
+  return null}
+function glossHtml(t,g,msg){const i=t.dataset.n;return g?`<div class="k ko">${esc(clean(t.textContent))}</div>${rm(clean(t.textContent))}<div><b>${esc(g.z)}</b></div>${g.b!==clean(t.textContent)||g.n?`<small>${esc([g.b!==clean(t.textContent)?'原形 '+g.b:'',g.n].filter(Boolean).join('　'))}</small>`:''}<div class="row" style="margin-top:8px">${(w=>w?say(w):'')([clean(t.textContent),g.b].find(x=>find(x))||(ctts?clean(t.textContent):''))}${W[g.b]?`<button class="btn" data-sv="${esc(g.b)}" aria-pressed="${saved.includes(g.b)}">${saved.includes(g.b)?'已收藏':'收藏'}</button>`:''}<button class="btn" data-un="${i}">取消螢光</button></div>`
+  :`<div class="k ko">${esc(clean(t.textContent))}</div>${rm(clean(t.textContent))}<div>${esc(msg)}</div><div class="row" style="margin-top:8px"><button class="btn" data-un="${i}">取消螢光</button></div>`}
+async function openGloss(t){const op=t.getAttribute('aria-expanded')==='true';closePop();if(op||!clean(t.textContent))return;const w=clean(t.textContent),g=gloss(w),p=$('pop');
+  p.innerHTML=glossHtml(t,g,sample?'Claude 正在查…':'這個字還沒有收錄解釋。');placePop(t);if(g||!sample)return;
+  const line=t.closest('.k').textContent;let res=null;
+  try{const r=await sample.json(`韓文句子「${line}」裡的「${w}」是什麼意思？只回傳 JSON：{"b":"原形或去掉助詞的單字","z":"台灣繁體中文意思，12 字內","n":"助詞或變化的說明，15 字內，沒有就空字串"}`);if(r&&r.z){res={b:String(r.b||w),z:String(r.z),n:String(r.n||'')};aiGL[w]=res;sv('gloss',aiGL)}}catch(e){if(e&&e.code==='not_granted')sample=null}
+  if(t.getAttribute('aria-expanded')==='true'){p.innerHTML=glossHtml(t,res,(aiReady()?'這次沒查到，請稍後再試。':'這個字還沒有收錄解釋，連線並設定 AI 後就能查。'));placePop(t)}penUI()}
+$('pop').addEventListener('click',e=>{const b=e.target.closest('[data-un]');if(!b)return;const h=hls();h.delete(+b.dataset.un);if(h.size)HL[rd.id]=[...h];else delete HL[rd.id];sv('hl',HL);closePop();penUI()});
+$('rdT').addEventListener('click',e=>{const z=e.target.closest('.tz');if(z){tz(z,z.getAttribute('aria-expanded')!=='true');return}
+  if(drew){drew=false;return}const t=e.target.closest('.t.hl');if(t)openGloss(t)});
+$('rdT').addEventListener('keydown',e=>{const t=e.target.closest('.t.hl');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openGloss(t)}});
 function read(id){rd=stories().find(r=>r.id===id);if(!rd)return;let n=0;pen=false;
-  $('rdT').innerHTML=rd.l.map((x,i)=>{const[a,z]=x.split('|');return`<div class="sl" data-l="${i}">${say(a.replace(/^[^:]{1,5}: /,''))}<div><p class="k ko">${a.split(/(\s)/).map(t=>`<span class="t" data-n="${n++}">${esc(t)}</span>`).join('')}</p>${rm(a)}<p class="z" ${rdZ?'':'hidden'}>${esc(z||'')}</p></div></div>`}).join('');
-  penUI();view('vRead',esc(rd.z),esc(rd.lv)+'　先自己讀，再打開翻譯對照。');voiceUI()}
-$('rdZ').onclick=()=>{rdZ=!rdZ;$('rdZ').setAttribute('aria-pressed',rdZ);$('rdT').querySelectorAll('.z').forEach(p=>p.hidden=!rdZ)};
+  $('rdT').innerHTML=rd.l.map((x,i)=>{const[a,z]=x.split('|');return`<div class="sl" data-l="${i}">${say(a.replace(/^[^:]{1,5}: /,''))}<div><p class="k ko">${a.split(/(\s)/).map(t=>`<span class="t" data-n="${n++}">${esc(t)}</span>`).join('')}</p>${rm(a)}</div><button class="tz" data-z="${esc(z||'')}"></button></div>`}).join('');
+  $('rdT').querySelectorAll('.tz').forEach(b=>tz(b,rdZ));penUI();view('vRead',esc(rd.z),esc(rd.lv)+'　先自己讀，再打開翻譯對照。');voiceUI()}
+$('rdZ').onclick=()=>{rdZ=!rdZ;$('rdZ').setAttribute('aria-pressed',rdZ);$('rdT').querySelectorAll('.tz').forEach(b=>tz(b,rdZ))};
 const hls=()=>new Set(HL[rd.id]||[]);
-function penUI(){const h=hls(),lo=drag?Math.min(drag.a,drag.b):1,hi=drag?Math.max(drag.a,drag.b):0;$('pen').setAttribute('aria-pressed',pen);$('rdC').classList.toggle('pen',pen);$('penX').hidden=!h.size;
-  $('rdT').querySelectorAll('.t').forEach(t=>{const i=+t.dataset.n;t.classList.toggle('hl',i>=lo&&i<=hi?!drag.x:h.has(i))})}
+function penUI(){const h=hls(),mv=drag&&!(drag.x&&drag.a===drag.b),lo=mv?Math.min(drag.a,drag.b):1,hi=mv?Math.max(drag.a,drag.b):0;$('pen').setAttribute('aria-pressed',pen);$('rdC').classList.toggle('pen',pen);$('penX').hidden=!h.size;
+  $('rdT').querySelectorAll('.t').forEach(t=>{const i=+t.dataset.n;const on=i>=lo&&i<=hi?!drag.x:h.has(i),g=on&&!!clean(t.textContent);t.classList.toggle('hl',on);t.classList.toggle('gl',g);if(g){t.tabIndex=0;t.setAttribute('role','button')}else{t.removeAttribute('tabindex');t.removeAttribute('role')}})}
 $('pen').onclick=()=>{pen=!pen;penUI()};$('penX').onclick=()=>{delete HL[rd.id];sv('hl',HL);penUI()};
-$('rdT').addEventListener('pointerdown',e=>{const t=e.target.closest('.t');if(!pen||!t)return;e.preventDefault();const i=+t.dataset.n;drag={a:i,b:i,x:hls().has(i)};penUI()});
+$('rdT').addEventListener('pointerdown',e=>{drew=false;const t=e.target.closest('.t');if(!pen||!t)return;e.preventDefault();const i=+t.dataset.n;drag={a:i,b:i,x:hls().has(i)};penUI()});
 document.addEventListener('pointermove',e=>{if(!drag)return;const t=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.t');if(t&&+t.dataset.n!==drag.b){drag.b=+t.dataset.n;penUI()}});
-const dragEnd=()=>{if(!drag)return;const h=hls(),d=drag;drag=null;for(let i=Math.min(d.a,d.b);i<=Math.max(d.a,d.b);i++)d.x?h.delete(i):h.add(i);if(h.size)HL[rd.id]=[...h];else delete HL[rd.id];sv('hl',HL);penUI()};
+const dragEnd=()=>{if(!drag)return;const h=hls(),d=drag;drag=null;if(d.x&&d.a===d.b){penUI();return}drew=true;closePop();for(let i=Math.min(d.a,d.b);i<=Math.max(d.a,d.b);i++)d.x?h.delete(i):h.add(i);if(h.size)HL[rd.id]=[...h];else delete HL[rd.id];sv('hl',HL);penUI()};
 document.addEventListener('pointerup',dragEnd);document.addEventListener('pointercancel',dragEnd);
 const now=i=>$('rdT').querySelectorAll('.sl').forEach(x=>x.classList.toggle('now',+x.dataset.l===i));
 $('rdPlay').onclick=()=>{if(!tts)return;if($('rdPlay').textContent==='停止'){rdTok++;tts.stop();$('rdPlay').textContent='朗讀全文';now(-1);return}
   const my=++rdTok;$('rdPlay').textContent='停止';now(0);tts.speak(rd.l.map((x,i)=>({text:x.split('|')[0].replace(/^[^:]{1,5}: /,''),id:'l'+i,language:'ko'})),{language:'ko',rate:.85}).catch(()=>{}).finally(()=>{if(my===rdTok){$('rdPlay').textContent='朗讀全文';now(-1)}})};
 $('gen').onclick=async()=>{const b=$('gen');b.disabled=true;b.textContent='Claude 正在寫…';$('genMsg').textContent='';
   try{const r=await sample.json(`為台灣的韓語初學者寫一篇韓文小短文，5 到 7 句，日常主題（不要重複：${stories().map(s=>s.z).join('、')}）。用해요體，只用這些句型：${S.map(s=>s.t).join('、')}。單字要簡單。
-只回傳 JSON：{"zh":"台灣繁體中文標題，8 字內","word":"代表主題的韓文單字，2 字內","lines":[{"ko":"韓文句子","zh":"台灣繁體中文翻譯"}]}`,{cache:false});
+只回傳 JSON：{"zh":"台灣繁體中文標題，8 字內","word":"代表主題的韓文單字，2 字內","lines":[{"ko":"韓文句子","zh":"台灣繁體中文翻譯"}],"words":[{"t":"文中出現的寫法（以空格分開的一段，不含標點）","b":"原形或去掉助詞的單字","z":"中文意思","n":"助詞或變化的說明，可空白"}]}。words 要包含文中每一段`,{cache:false});
     const c=s=>String(s||'').replace(/\|/g,' '),l=(r&&Array.isArray(r.lines)?r.lines:[]).filter(x=>x&&x.ko).slice(0,10).map(x=>c(x.ko)+'|'+c(x.zh));if(l.length<3)throw 0;
-    const s={id:'g'+Date.now(),z:c(r.zh)||'新短文',g:c(r.word).slice(0,2)||'글',lv:'Claude 寫的',l};mine=[s,...mine].slice(0,20);sv('stories',mine);if(cur==='vHome')read(s.id)
+    const s={id:'g'+Date.now(),z:c(r.zh)||'新短文',g:c(r.word).slice(0,2)||'글',lv:'Claude 寫的',l,w:Object.fromEntries((Array.isArray(r.words)?r.words:[]).filter(x=>x&&x.t&&x.z).map(x=>[clean(String(x.t)),{b:String(x.b||x.t),z:String(x.z),n:String(x.n||'')}]))};mine=[s,...mine].slice(0,20);sv('stories',mine);if(cur==='vHome')read(s.id)
   }catch(e){if(e&&e.code==='not_granted')sample=null;$('genMsg').textContent='這次沒寫成。'+aiMsgOf(e).replace('這次沒能回答，','')}finally{b.disabled=false;b.textContent='請 Claude 寫一篇新短文'}};
 
 /* ---------- AI 老師 ---------- */
@@ -694,7 +719,7 @@ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),app=navigator.standalone|
 async function go(){
   if(!('serviceWorker' in navigator)||!self.caches){show('這樣開啟沒辦法離線使用。請把整個資料夾放到 https 網站，再用 Safari 開啟。');return}
   try{await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;try{await navigator.storage?.persist?.()}catch(e){}
-    const c=await caches.open('kr-audio-b3cfb5f5'),L=[...Array(57).keys()].map(i=>`audio/${i}.mp3`),have=new Set((await c.keys()).map(r=>r.url)),todo=L.filter(u=>!have.has(new URL(u,location.href).href));let n=L.length-todo.length;
+    const c=await caches.open('kr-audio-b3cfb5f5'),L=[...Array(58).keys()].map(i=>`audio/${i}.mp3`),have=new Set((await c.keys()).map(r=>r.url)),todo=L.filter(u=>!have.has(new URL(u,location.href).href));let n=L.length-todo.length;
     if(todo.length)show(`正在下載發音到手機：${n} / ${L.length}，請先不要關閉`,n/L.length*100);
     await Promise.all([0,1,2].map(async()=>{while(todo.length){const u=todo.shift(),r=await fetch(u,{cache:'reload'});if(!r.ok)throw 0;await c.put(u,r);n++;show(`正在下載發音到手機：${n} / ${L.length}，請先不要關閉`,n/L.length*100)}}));
     show('已下載完成，沒有網路也能使用。'+(ios&&!app?'接著點 Safari 的「分享」，選「加入主畫面」。':''));if(app)setTimeout(()=>box.remove(),6000)
